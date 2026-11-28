@@ -214,15 +214,12 @@ internal object ShizukuPermission {
     fun putSetting(namespace: String, key: String, value: String): Boolean {
         if (!isRunning() || !SETTING_KEY.matches(key)) return false
         if (runCatching { Shizuku.checkSelfPermission() }.getOrNull() != PackageManager.PERMISSION_GRANTED) return false
-        // Switching off either debugging transport kills Shizuku itself (it rides on adb), so the
-        // remaining writes would be refused. Turn all three off in one detached shell that
-        // outlives Shizuku; the 1 s delay lets the caller finish its loop first.
-        // ponytail: hides all three debug keys together, split if someone needs just one.
+        // Switching off a debugging transport kills Shizuku itself (it rides on adb), so later
+        // writes in the same launch would be refused. Each debug key is written by its own
+        // detached shell after 1 s: every call in the loop lands before Shizuku goes away.
+        // ponytail: fixed 1 s, raise it if a slow device drops writes.
         if (value == "0" && key in DEBUG_OFF_KEYS) {
-            return runShell(
-                "setsid sh -c 'sleep 1; settings put global development_settings_enabled 0; " +
-                    "settings put global adb_enabled 0; settings put global adb_wifi_enabled 0' >/dev/null 2>&1 &",
-            )
+            return runShell("setsid sh -c 'sleep 1; settings put $namespace $key 0' >/dev/null 2>&1 &")
         }
         val quoted = "'" + value.replace("'", "'\\''") + "'"
         return runShell("settings put $namespace $key $quoted")
