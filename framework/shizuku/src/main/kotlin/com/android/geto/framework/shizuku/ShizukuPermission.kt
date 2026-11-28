@@ -30,6 +30,8 @@ private const val TAG = "ShizukuPermission"
 /** Any int; it only has to match between the request and the callback. */
 private const val REQUEST_CODE = 4919
 
+private val SETTING_KEY = Regex("""[A-Za-z0-9_.:-]+""")
+
 private val PACKAGE_NAME = Regex("""[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+""")
 
 /**
@@ -199,6 +201,19 @@ internal object ShizukuPermission {
         if (!isRunning() || !ensurePermission()) return false
 
         return runShell("cmd appops set --user current $packageName GET_USAGE_STATS allow")
+    }
+
+    /**
+     * Android 17 makes the debugging keys (adb_enabled, development_settings_enabled, ...)
+     * require MANAGE_DEBUGGING, which no third-party app can hold. The adb shell has it, so
+     * fall back to `settings put` through Shizuku. Only when Shizuku is already authorized:
+     * this runs mid-launch and must never pop a permission dialog.
+     */
+    fun putSetting(namespace: String, key: String, value: String): Boolean {
+        if (!isRunning() || !SETTING_KEY.matches(key)) return false
+        if (runCatching { Shizuku.checkSelfPermission() }.getOrNull() != PackageManager.PERMISSION_GRANTED) return false
+        val quoted = "'" + value.replace("'", "'\\''") + "'"
+        return runShell("settings put $namespace $key $quoted")
     }
 
     private suspend fun ensurePermission(): Boolean {

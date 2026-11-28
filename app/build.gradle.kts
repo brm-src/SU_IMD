@@ -73,6 +73,9 @@ android {
     // Debug builds are left on Android Studio's own debug key, which is generated per
     // machine — a debug build from another computer will not install over this one.
     buildTypes {
+        debug {
+            applicationIdSuffix = ".brm"
+        }
         release {
             signingConfig = signingConfigs.findByName("release")
 

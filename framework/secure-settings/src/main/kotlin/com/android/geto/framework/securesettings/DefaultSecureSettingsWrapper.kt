@@ -39,6 +39,7 @@ internal class DefaultSecureSettingsWrapper @Inject constructor(
     @param:Dispatcher(IO) private val ioDispatcher: CoroutineDispatcher,
     @param:ApplicationContext private val context: Context,
     private val writeSecureSettingsMonitor: WriteSecureSettingsMonitor,
+    private val shizukuSettingsWriter: com.android.geto.framework.shizuku.ShizukuSettingsWriter,
 ) : SecureSettingsWrapper {
 
     private val contentResolver = context.contentResolver
@@ -101,6 +102,12 @@ internal class DefaultSecureSettingsWrapper @Inject constructor(
 
             written
         } catch (securityException: SecurityException) {
+            // Android 17: debugging keys need MANAGE_DEBUGGING; retry as the adb shell via Shizuku.
+            val namespace = when (settingType) { SYSTEM -> "system"; SECURE -> "secure"; GLOBAL -> "global" }
+            if (shizukuSettingsWriter.put(namespace, key, value)) {
+                Diagnostics.log(tag = "write", message = "$settingType.$key = $value -> ok (shizuku)")
+                return@withContext true
+            }
             // Before the rethrow, so the line exists whatever the use case above decides to
             // do with the exception - and so a run that ends in NoPermission names the key
             // it died on rather than only the fact that it died.
