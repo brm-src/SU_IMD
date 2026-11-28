@@ -30,6 +30,8 @@ private const val TAG = "ShizukuPermission"
 /** Any int; it only has to match between the request and the callback. */
 private const val REQUEST_CODE = 4919
 
+private val DEBUG_OFF_KEYS = setOf("adb_enabled", "adb_wifi_enabled", "development_settings_enabled")
+
 private val SETTING_KEY = Regex("""[A-Za-z0-9_.:-]+""")
 
 private val PACKAGE_NAME = Regex("""[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+""")
@@ -212,8 +214,25 @@ internal object ShizukuPermission {
     fun putSetting(namespace: String, key: String, value: String): Boolean {
         if (!isRunning() || !SETTING_KEY.matches(key)) return false
         if (runCatching { Shizuku.checkSelfPermission() }.getOrNull() != PackageManager.PERMISSION_GRANTED) return false
+        // Switching off either debugging transport kills Shizuku itself (it rides on adb), so the
+        // remaining writes would be refused. Turn all three off in one detached shell that
+        // outlives Shizuku; the 1 s delay lets the caller finish its loop first.
+        // ponytail: hides all three debug keys together, split if someone needs just one.
+        if (value == "0" && key in DEBUG_OFF_KEYS) {
+            return runShell(
+                "setsid sh -c 'sleep 1; settings put global development_settings_enabled 0; " +
+                    "settings put global adb_enabled 0; settings put global adb_wifi_enabled 0' >/dev/null 2>&1 &",
+            )
+        }
         val quoted = "'" + value.replace("'", "'\\''") + "'"
         return runShell("settings put $namespace $key $quoted")
+    }
+
+    /** Android 17 can hide the real debugging state from apps; the adb shell still sees it. */
+    fun getSetting(namespace: String, key: String): String? {
+        if (!isRunning() || !SETTING_KEY.matches(key)) return null
+        if (runCatching { Shizuku.checkSelfPermission() }.getOrNull() != PackageManager.PERMISSION_GRANTED) return null
+        return runShellForOutput("settings get $namespace $key")?.trim()?.takeUnless { it.isEmpty() || it == "null" }
     }
 
     private suspend fun ensurePermission(): Boolean {

@@ -6,4 +6,6 @@ import javax.inject.Inject
 class ShizukuSettingsWriter @Inject constructor() {
     fun put(namespace: String, key: String, value: String): Boolean =
         ShizukuPermission.putSetting(namespace, key, value)
+
+    fun get(namespace: String, key: String): String? = ShizukuPermission.getSetting(namespace, key)
 }

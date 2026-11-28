@@ -35,6 +35,9 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
+// Keys Android 17 guards with MANAGE_DEBUGGING (writes) and may redact (reads).
+private val DEBUG_KEYS = setOf("adb_enabled", "adb_wifi_enabled", "development_settings_enabled")
+
 internal class DefaultSecureSettingsWrapper @Inject constructor(
     @param:Dispatcher(IO) private val ioDispatcher: CoroutineDispatcher,
     @param:ApplicationContext private val context: Context,
@@ -125,6 +128,10 @@ internal class DefaultSecureSettingsWrapper @Inject constructor(
     ): String? = withContext(ioDispatcher) {
         // Deliberately not getSecureSettings().find { }: that queries the whole table
         // through a cursor, and this runs once per setting every time a profile is applied.
+        if (key in DEBUG_KEYS) {
+            val namespace = when (settingType) { SYSTEM -> "system"; SECURE -> "secure"; GLOBAL -> "global" }
+            shizukuSettingsWriter.get(namespace, key)?.let { return@withContext it }
+        }
         runCatching {
             when (settingType) {
                 SYSTEM -> Settings.System.getString(contentResolver, key)
